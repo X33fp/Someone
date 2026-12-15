@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Анализ партии по PGN · Stockfish 19</title>
+<meta name="claude:search" content="Шахматный анализатор партий: вставьте PGN, и движок Stockfish 19 глубоко разберёт каждый ход. Показывает доску, оценку, лучшие линии, точность игроков и классы ходов: зевок, ошибка, упущенная возможность, неточность, хороший, превосходный, бриллиантовый. Похож на разбор партий на Chess.com.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<style>
+:root{--bg:#fff;--fg:#1c1c1c;--mu:#6b6b6b;--card:#f3f3f1;--bd:#ddd;--l:#eeeed2;--d:#769656;--hl:#f6f66980;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161512;--fg:#e8e8e6;--mu:#9a9a96;--card:#262421;--bd:#3a3733;--l:#b7b79a;--d:#5f7a45}}
+:root[data-theme="dark"]{--bg:#161512;--fg:#e8e8e6;--mu:#9a9a96;--card:#262421;--bd:#3a3733;--l:#b7b79a;--d:#5f7a45}
+*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:520px;margin:auto;padding:10px}.c{background:var(--card);border-radius:10px;padding:10px;margin-bottom:10px}
+h1{font-size:18px;margin:4px 0 10px}button,input,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px}
+button{cursor:pointer}button.p{background:#2f7d32;color:#fff;border:0}button:disabled{opacity:.5}textarea{width:100%;height:110px;font-size:12px}
+.r{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0}.r>*{flex:1}
+#bd{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;container-type:inline-size;border-radius:6px;overflow:hidden}
+#bd i{display:flex;align-items:center;justify-content:center}#bd .l{background:var(--l)}#bd .d{background:var(--d)}#bd .h{box-shadow:inset 0 0 0 100px var(--hl)}
+#bd b{font-size:10cqw;line-height:1;font-weight:400}.wh{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 0 1px #000}.bk{color:#111;text-shadow:0 0 1px #fff}
+#eb{height:10px;background:#222;border-radius:5px;overflow:hidden;margin-bottom:6px}#eb div{height:100%;background:#eee;transition:width .2s}
+.nav button{font-size:18px}.m{font-size:13px;color:var(--mu);line-height:1.5}.badge{display:inline-block;color:#fff;border-radius:6px;padding:1px 7px;font-weight:600}
+.w{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:3px 4px;text-align:center}td:first-child{text-align:left}
+#ml{display:flex;flex-wrap:wrap;gap:4px;font-size:13px}#ml span{padding:3px 6px;border-radius:6px;cursor:pointer;border:1px solid var(--bd)}#ml span.on{outline:2px solid #2f7d32}
+progress{width:100%}svg{width:100%;height:70px;display:block}
+</style></head><body><main>
+<h1>♞ Анализ партии по PGN · Stockfish 19</h1>
+<div class="c">
+ <textarea id="pgn" placeholder="Вставьте PGN партии сюда (chess.com: «Поделиться» → PGN; Lichess: «Скачать PGN»)"></textarea>
+ <div class="r"><label>Глубина: <b id="dv">22</b><input id="dp" type="range" min="12" max="36" value="22" style="width:100%"></label></div>
+ <div class="r"><button class="p" id="go">Анализировать</button><button id="st" hidden>Стоп</button></div>
+ <div class="m" id="msg">Время анализа не ограничено: каждая позиция считается до выбранной глубины, MultiPV = 3. Чем больше глубина, тем дольше ждать — оставьте вкладку открытой.</div>
+ <progress id="pr" value="0" max="1" hidden></progress>
+</div>
+<div id="out" hidden>
+ <div class="c"><div class="m" id="hd"></div><div id="eb"><div></div></div><div id="bd"></div>
+  <div class="r nav"><button id="a0">⏮</button><button id="a1">◀</button><button id="a2">▶</button><button id="a3">⏭</button></div>
+  <div id="info" class="m"></div></div>
+ <div class="c"><svg id="ch" viewBox="0 0 300 70" preserveAspectRatio="none"></svg></div>
+ <div class="c w"><table id="sum"></table></div>
+ <div class="c"><div id="ml"></div></div>
+</div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const CDN='https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/';
+const ENG=[['Stockfish 19 Lite','stockfish-19-lite-single.js','stockfish-19-lite-single.wasm'],['Stockfish 19 (ASM.js)','stockfish-19-asm.js']];
+const CL={brilliant:['Бриллиантовый','!!','#1baca6'],great:['Отличный','!','#5c8bb0'],best:['Лучший','★','#81b64c'],excellent:['Превосходный','✓','#96bc4b'],good:['Хороший','●','#95b776'],forced:['Вынужденный','□','#8a8a8a'],inaccuracy:['Неточность','?!','#d9a400'],mistake:['Ошибка','?','#e58f2a'],miss:['Упущенная возможность','✗','#ee6b55'],blunder:['Зевок','??','#ca3431']};
+const GL={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'},V={p:1,n:3,b:3,r:5,q:9};
+const win=cp=>50+50*(2/(1+Math.exp(-0.00368208*cp))-1);
+const acc=(wb,wa)=>Math.max(0,Math.min(100,103.1668*Math.exp(-0.04354*(wb-wa))-3.1669));
+let sf,sfName='',G=null,stop=false,cache={};
+const say=t=>$('#msg').textContent=t;
+$('#dp').oninput=e=>$('#dv').textContent=e.target.value;
+// ---------- движок: воркер из blob, скрипт движка подтягивается через importScripts ----------
+const boot=w=>new Promise(res=>{const t=setTimeout(()=>{w.terminate();res(null)},60000);w.onerror=()=>{clearTimeout(t);w.terminate();res(null)};w.onmessage=ev=>{if(String(ev.data).includes('uciok')){clearTimeout(t);res(w)}};w.postMessage('uci')});
+async function tryEngine(e){
+ try{const r=await fetch(e[1],{method:'HEAD'});if(r.ok){const w=await boot(new Worker(e[1]+(e[2]?'#'+e[2]:'')));if(w)return w}}catch(x){}
+ try{const code=await(await fetch(CDN+e[1])).text();const w=await boot(new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'}))+(e[2]?'#'+encodeURIComponent(CDN+e[2]):'')));if(w)return w}catch(x){}
+ try{const w=await boot(new Worker(URL.createObjectURL(new Blob(['importScripts('+JSON.stringify(CDN+e[1])+')'],{type:'text/javascript'}))+(e[2]?'#'+encodeURIComponent(CDN+e[2]):'')));if(w)return w}catch(x){}
+ return null}
+async function startEngine(){if(sf)return;
+ for(const e of ENG){say('Загрузка движка: '+e[0]+'…');const w=await tryEngine(e);if(w){sf=w;sfName=e[0];break}}
+ if(!sf)throw Error('не удалось запустить движок в этом окружении');
+ const wait=k=>new Promise(r=>{sf.onmessage=e=>{if(String(e.data).includes(k))r()}});
+ sf.postMessage('setoption name Hash value 64');sf.postMessage('setoption name MultiPV value 3');sf.postMessage('isready');await wait('readyok')}
+const ask=(fen,depth,cb)=>new Promise(res=>{const L={};sf.onmessage=e=>{const t=String(e.data);
+ if(t.startsWith('info')&&/ pv /.test(t)&&/ depth /.test(t)&&!/bound/.test(t)){const i=+(t.match(/multipv (\d+)/)||[0,1])[1],c=t.match(/score cp (-?\d+)/),m=t.match(/score mate (-?\d+)/);if(!c&&!m)return;
+  L[i]={d:+t.match(/depth (\d+)/)[1],cp:c?+c[1]:Math.sign(+m[1])*(10000-Math.abs(+m[1])),mt:m?+m[1]:null,pv:t.split(' pv ')[1].trim().split(' ')};if(i===1)cb(L[1].d)}
+ else if(t.startsWith('bestmove'))res(L)};
+ sf.postMessage('ucinewgame');sf.postMessage('position fen '+fen);sf.postMessage('go depth '+depth)});
+// ---------- классификация ----------
+const mat=(fen,col)=>{let s=0;for(const ch of fen.split(' ')[0]){const l=ch.toLowerCase();if(V[l])s+=(ch===l?-1:1)*V[l]}return col==='w'?s:-s};
+const mv=(g,u)=>g.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});
+function sac(i){const m=G.m[i],P=G.P;let pv=P[i+1].L[1].pv;if(pv.length<2)return false;pv=pv.slice(0,pv.length>=4?4:2);const g=new Chess(P[i+1].fen);for(const u of pv)if(!mv(g,u))return false;return mat(g.fen(),m.color)-mat(P[i].fen,m.color)<=-3}
+function classify(i){const m=G.m[i],A=G.P[i],B=G.P[i+1];const wb=win(A.L[1].cp);let wa=B.over?(B.mate?100:50):100-win(B.L[1].cp);wa=Math.min(wa,wb);
+ const loss=(wb-wa)/100,best=A.L[1].pv[0]===m.u,gap=A.L[2]?(wb-win(A.L[2].cp))/100:1,missed=i>0&&G.m[i-1].loss>=.1;let c;
+ if(A.legal===1)c='forced';else if(loss>.2)c='blunder';else if(loss>.1)c=missed?'miss':'mistake';else if(loss>.05)c=missed?'miss':'inaccuracy';
+ else if(loss<=.02&&wb<=92&&wa>=45&&sac(i))c='brilliant';else if(best&&loss<=.02&&gap>=.12)c='great';
+ else if(best||loss<=.005)c='best';else if(loss<=.02)c='excellent';else c='good';
+ Object.assign(m,{c,loss,wb,wa,acc:acc(wb,wa)})}
+// ---------- устойчивый разбор PGN (chess.com, Lichess, одна строка, с комментариями и часами) ----------
+function parsePgn(t){t=t.replace(/\r/g,'');const games=t.split(/(?=^\s*\[Event\s)/m).filter(s=>s.trim()),s=games[0]||t,H=/\[(\w+)\s+"((?:[^"\\]|\\.)*)"\s*\]/g,h={};
+ s.replace(H,(_,k,v)=>{h[k]=v;return''});let mv=s.replace(H,' ').replace(/\{[^}]*\}/g,' ').replace(/;[^\n]*/g,' '),prev;
+ do{prev=mv;mv=mv.replace(/\([^()]*\)/g,' ')}while(mv!==prev);
+ mv=mv.replace(/\$\d+/g,' ').replace(/\d+\s*\.(\s*\.\.)?/g,' ').replace(/0-0-0/g,'O-O-O').replace(/0-0/g,'O-O').replace(/[!?]+/g,'');
+ return{h,toks:mv.split(/\s+/).filter(x=>x&&!/^(1-0|0-1|1\/2-1\/2|\*)$/.test(x))}}
+// ---------- анализ ----------
+$('#st').onclick=()=>{stop=true;sf&&sf.postMessage('stop')};
+$('#go').onclick=async()=>{const text=$('#pgn').value.trim();if(!text)return say('Вставьте PGN');
+ const{h,toks}=parsePgn(text),g=new Chess(h.FEN||undefined);
+ const P=[],M=[],snap=()=>P.push({fen:g.fen(),legal:g.moves().length,over:g.game_over(),mate:g.in_checkmate()});snap();
+ for(let k=0;k<toks.length;k++){const m=g.move(toks[k],{sloppy:true});if(!m)return say('Не удалось прочитать ход №'+(k+1)+': «'+toks[k]+'». Проверьте PGN.');M.push({san:m.san,from:m.from,to:m.to,color:m.color,u:m.from+m.to+(m.promotion||'')});snap()}
+ if(!M.length)return say('В партии нет ходов');
+ const depth=+$('#dp').value;stop=false;$('#go').disabled=true;$('#st').hidden=false;$('#pr').hidden=false;$('#pr').max=P.length;$('#pr').value=0;
+ try{await startEngine();
+  for(let i=0;i<P.length;i++){if(stop)break;const p=P[i];
+   if(p.over)p.L={1:{cp:p.mate?-10000:0,mt:null,pv:[],d:0}};else{const k=p.fen+'|'+depth;p.L=cache[k]||(cache[k]=await ask(p.fen,depth,d=>say(`${sfName}: позиция ${i+1} из ${P.length}, глубина ${d}/${depth}`)));if(stop){delete cache[k];break}}
+   $('#pr').value=i+1}
+  if(stop)say('Остановлено');else{G={P,m:M,h,cur:0,depth};M.forEach((_,i)=>classify(i));render();say('Готово. '+sfName+', глубина '+depth)}
+ }catch(e){say('Ошибка движка: '+e.message)}
+ $('#go').disabled=false;$('#st').hidden=true;$('#pr').hidden=true};
+// ---------- отображение ----------
+const fe=(l,t)=>{const s=t==='w'?1:-1;return l.mt!=null?(l.mt*s>0?'+':'−')+'M'+Math.abs(l.mt):((l.cp*s>0?'+':l.cp*s<0?'−':'')+(Math.abs(l.cp)/100).toFixed(2))};
+const san=(fen,u)=>{const g=new Chess(fen);const r=u&&mv(g,u);return r?r.san:u};
+const bdg=c=>`<span class="badge" style="background:${CL[c][2]}">${CL[c][1]} ${CL[c][0]}</span>`;
+const esc=s=>String(s).replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';');
+function render(){$('#out').hidden=false;const{h,m,P}=G;
+ const side=c=>{const a=m.filter(x=>x.color===c).map(x=>x.acc);if(!a.length)return 0;const ar=a.reduce((x,y)=>x+y,0)/a.length,hm=a.length/a.reduce((x,y)=>x+1/Math.max(y,1),0);return(ar+hm)/2};
+ const cnt=(c,k)=>m.filter(x=>x.color===c&&x.c===k).length;
+ $('#sum').innerHTML=`<tr><th></th><th>${esc(h.White||'Белые')}</th><th>${esc(h.Black||'Чёрные')}</th></tr><tr><td><b>Точность</b></td><td><b>${side('w').toFixed(1)}%</b></td><td><b>${side('b').toFixed(1)}%</b></td></tr>`+
+  Object.keys(CL).map(k=>`<tr><td>${bdg(k)}</td><td>${cnt('w',k)}</td><td>${cnt('b',k)}</td></tr>`).join('');
+ $('#hd').textContent=`${h.White||'?'} – ${h.Black||'?'} · ${h.Result||''} · ${sfName}, глубина ${G.depth}, MultiPV 3`;
+ $('#ml').innerHTML=m.map((x,i)=>`<span data-i="${i+1}" style="border-left:4px solid ${CL[x.c][2]}">${x.color==='w'?Math.floor(i/2)+1+'. ':''}${esc(x.san)}</span>`).join('');
+ document.querySelectorAll('#ml span').forEach(s=>s.onclick=()=>show(+s.dataset.i));
+ const pts=P.map(p=>win(p.L[1].cp*(p.fen.split(' ')[1]==='w'?1:-1))),n=pts.length-1||1;
+ $('#ch').innerHTML=`<rect width="300" height="70" fill="#333"/><polygon fill="#eee" points="0,70 ${pts.map((w,i)=>`${i*300/n},${70-w*.7}`).join(' ')} 300,70"/><line x1="0" x2="300" y1="35" y2="35" stroke="#888" stroke-dasharray="3"/>`;
+ show(0);$('#out').scrollIntoView({behavior:'smooth'})}
+function show(i){G.cur=Math.max(0,Math.min(G.m.length,i));const p=G.P[G.cur],t=p.fen.split(' ')[1],last=G.cur?G.m[G.cur-1]:null;
+ const ev=p.L[1].cp*(t==='w'?1:-1);$('#eb div').style.width=win(ev)+'%';
+ const rows=p.fen.split(' ')[0].split('/');let h='';rows.forEach((r,y)=>{let x=0;for(const ch of r){const n=/\d/.test(ch)?+ch:1;for(let k=0;k<n;k++,x++){const sq='abcdefgh'[x]+(8-y),pc=/\d/.test(ch)?'':ch;
+  h+=`<i class="${(x+y)%2?'d':'l'}${last&&(sq===last.from||sq===last.to)?' h':''}">${pc?`<b class="${pc===pc.toLowerCase()?'bk':'wh'}">${GL[pc.toLowerCase()]}\uFE0E</b>`:''}</i>`}}});$('#bd').innerHTML=h;
+ let s=`Оценка: <b>${fe(p.L[1],t)}</b> · глубина ${p.L[1].d||'—'}<br>`;
+ if(last){s=`<b>${Math.ceil(G.cur/2)}${last.color==='w'?'.':'…'} ${esc(last.san)}</b> ${bdg(last.c)} потеря ожидаемых очков: ${(last.loss*100).toFixed(1)}% · точность хода ${last.acc.toFixed(0)}%<br>`+s;
+  const A=G.P[G.cur-1];if(last.c!=='best'&&last.c!=='forced'&&A.L[1].pv[0]!==last.u)s+=`Лучше было: <b>${esc(san(A.fen,A.L[1].pv[0]))}</b> (${fe(A.L[1],A.fen.split(' ')[1])})<br>`}
+ if(!p.over)s+=`Линии движка: `+Object.values(p.L).map(l=>`<b>${esc(san(p.fen,l.pv[0]))}</b> ${fe(l,t)}`).join(' · ');
+ $('#info').innerHTML=s;document.querySelectorAll('#ml span').forEach(e=>e.classList.toggle('on',+e.dataset.i===G.cur))}
+$('#a0').onclick=()=>G&&show(0);$('#a1').onclick=()=>G&&show(G.cur-1);$('#a2').onclick=()=>G&&show(G.cur+1);$('#a3').onclick=()=>G&&show(1e9);
+addEventListener('keydown',e=>{if(!G||/TEXTAREA|INPUT/.test(e.target.tagName))return;if(e.key==='ArrowLeft')show(G.cur-1);if(e.key==='ArrowRight')show(G.cur+1)});
+</script></body></html>
